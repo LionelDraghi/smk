@@ -4,7 +4,8 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- -----------------------------------------------------------------------------
 
-with Ada.Directories.Hierarchical_File_Names,
+with Ada.Directories,
+     Ada.Directories.Hierarchical_File_Names,
      Ada.Strings,
      Ada.Strings.Fixed,
      Ada.Strings.Maps;
@@ -32,9 +33,30 @@ package body File_Utilities is
          then (From (From'First + 1 .. From'Last))
          else From);
 
+      -- A pair of relative paths is resolved against the current directory
+      -- first, as the note above assumes both are rooted there: the walk
+      -- below goes up component by component, and an unresolved ".." is a
+      -- component of its own, so two relative paths whose ".." chains differ
+      -- in depth would be walked as if they shared a component they do not.
+      function Is_Resolvable (Path : String) return Boolean
+      is (not Is_Full_Name (Path));
+      --  bbt's copy also skips a Windows drive-qualified relative name
+      --  ("x:foo"), that the runtime cannot resolve; smk is Unix only, a
+      --  "x:" there is a plain relative name.
+
+      Resolve_Both : constant Boolean :=
+        Is_Resolvable (From_Dir) and then Is_Resolvable (To_File);
+      --  Both or neither: resolving one side only would compare a resolved
+      --  path with an unresolved one, and the pair would have nothing in
+      --  common any more. A pair mixing an absolute and a relative path is
+      --  thus left as it is.
+
+      function Resolved (Path : String) return String
+      is (if Resolve_Both then Ada.Directories.Full_Name (Path) else Path);
+
       -- Dir and File are From_Dir and To_File without final Separator:
-      Dir  : constant String := Remove_Final_Separator (From_Dir);
-      File : constant String := Remove_Final_Separator (To_File);
+      Dir  : constant String := Remove_Final_Separator (Resolved (From_Dir));
+      File : constant String := Remove_Final_Separator (Resolved (To_File));
 
    begin
       -- -----------------------------------------------------------------------
